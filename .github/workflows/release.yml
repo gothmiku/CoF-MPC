@@ -47,10 +47,8 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            args: ""
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-            args: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -138,4 +136,19 @@ jobs:
           # `createUpdaterArtifacts` is off in tauri.conf.json so development
           # builds stay unsigned; it is switched on here for release artifacts
           # only, which is what produces the .sig files and latest.json.
-          args: ${{ matrix.args }} -- --config crates/gs-app/tauri.release.conf.json
+          #
+          # No standalone `--` before `--config`. The action only inserts one
+          # itself, and only when its runner is npm (src/runner.ts:
+          # `if (this.bin === 'npm' && commandOptions.length) args.push('--')`).
+          # @tauri-apps/cli is not a dependency of crates/gs-app/ui, so
+          # getRunner() falls through to a plain `tauri` runner and our
+          # arguments are appended verbatim. A leading `--` would therefore
+          # send everything after it to Cargo instead of the Tauri CLI, and
+          # Cargo then tries to read the JSON path as a TOML dotted key.
+          # Effective command: tauri build --config tauri.release.conf.json
+          #
+          # The path is relative to `projectPath`: the action resolves it there
+          # (`config.mergeUserConfig(projectPath, c)`) to read productName and
+          # version for the release name and latest.json, and the CLI runs with
+          # that same cwd.
+          args: --config tauri.release.conf.json

@@ -74,6 +74,16 @@ test -f dist/index.html          # index.html plus a non-empty dist/assets
 npm is the only package manager in the tree (`crates/gs-app/ui/package-lock.json`,
 lockfileVersion 3); there is no pnpm or yarn metadata.
 
+The action's `args` is `--config tauri.release.conf.json` — relative to
+`projectPath`, and **without** a leading `--`. `tauri-action` inserts its own
+`--` only when it drives the CLI through npm (`src/runner.ts`); here the runner
+is a plain `tauri`, so a leading `--` would hand the rest of the line to Cargo
+instead of the Tauri CLI. The effective command is:
+
+```
+tauri build --config tauri.release.conf.json      # cwd: crates/gs-app
+```
+
 ## The installer-time firewall rule (Windows)
 
 `crates/gs-app/windows/installer-hooks.nsh` adds one **program-scoped** rule
