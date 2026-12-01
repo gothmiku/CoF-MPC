@@ -41,6 +41,11 @@ const PATH_POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// How often partial reassemblies are checked for expiry.
 const REASSEMBLY_SWEEP_INTERVAL: Duration = Duration::from_millis(500);
 
+/// How long the reader waits after a transient `read_many_datagrams` error on a
+/// connection that has not closed (for example mid path migration). Short
+/// enough to keep a live session responsive, long enough not to spin.
+const READ_RETRY_BACKOFF: Duration = Duration::from_millis(20);
+
 /// Smallest fragment chunk worth sending.
 const MIN_CHUNK: usize = 96;
 
@@ -106,10 +111,11 @@ impl Inner {
             return;
         }
         let endpoint_id = conn.remote_id();
-        let (peer, is_new, generation) = {
+        let (peer, announce, generation) = {
             let mut table = self.lock();
             match table.by_endpoint.get(&endpoint_id).copied() {
                 Some(peer) => {
+                    let had_live_entry = table.peers.contains_key(&peer);
                     let generation = table
                         .peers
                         .get(&peer)
@@ -123,7 +129,11 @@ impl Inner {
                             down: AtomicBool::new(false),
                         }),
                     );
-                    (peer, false, generation)
+                    // A reconnect reuses the existing `PeerId` and keeps the
+                    // peer "up"; nothing new is announced. If the previous entry
+                    // had already been torn down, the peer is coming back, so
+                    // announce it again exactly once for this connection.
+                    (peer, !had_live_entry, generation)
                 }
                 None => {
                     table.next += 1;
@@ -142,7 +152,7 @@ impl Inner {
                 }
             }
         };
-        if is_new {
+        if announce {
             info!(
                 target: "gs_transport_iroh",
                 peer = %peer,
@@ -152,6 +162,11 @@ impl Inner {
             self.events.push(TransportEvent::PeerUp { peer });
         }
         tokio::spawn(read_loop(Arc::clone(self), peer, generation, conn.clone()));
+        // Sample the path once now, before the poller's first tick. `path()` is
+        // the engine's signal that a peer is usable, so a freshly connected peer
+        // must report one immediately instead of waiting up to a full
+        // `PATH_POLL_INTERVAL` for the background poller.
+        self.update_path(peer, generation, &conn);
         tokio::spawn(path_loop(Arc::clone(self), peer, generation, conn));
     }
 
@@ -181,10 +196,20 @@ impl Inner {
 }
 
 impl Inner {
-    /// Samples the selected path and records kind/RTT changes.
+    /// Samples the connection's path and records kind/RTT changes.
+    ///
+    /// Prefers the selected path, as that is the one carrying traffic. A live
+    /// connection does not always have a selected path in the first moments
+    /// after the handshake, so it falls back to any known IP/relay path; that
+    /// keeps `path()` honest (a connected peer always has a usable path)
+    /// instead of reporting `None` until the next 250 ms poll.
     fn update_path(&self, peer: PeerId, generation: u64, conn: &Connection) {
         let paths = conn.paths();
-        let Some(path) = paths.iter().find(|path| path.is_selected()) else {
+        let candidate = paths
+            .iter()
+            .find(|path| path.is_selected())
+            .or_else(|| paths.iter().find(|path| path.is_relay() || path.is_ip()));
+        let Some(path) = candidate else {
             return;
         };
         let kind = if path.is_relay() {
@@ -375,8 +400,17 @@ async fn read_loop(inner: Arc<Inner>, peer: PeerId, generation: u64, conn: Conne
                 }
             }
             Err(error) => {
-                trace!(target: "gs_transport_iroh", %peer, %error, "datagram read ended");
-                break;
+                trace!(target: "gs_transport_iroh", %peer, %error, "datagram read error");
+                // A read error is not proof the peer is gone: iroh can surface a
+                // transient error while a path migrates (relay -> direct) or the
+                // connection is still usable. Only report the peer down when the
+                // connection has actually closed; otherwise back off briefly and
+                // keep reading, so a migration cannot fabricate a `PeerDown` in
+                // the middle of a datagram exchange.
+                if conn.close_reason().is_some() {
+                    break;
+                }
+                tokio::time::sleep(READ_RETRY_BACKOFF).await;
             }
         }
     }
@@ -386,6 +420,10 @@ async fn read_loop(inner: Arc<Inner>, peer: PeerId, generation: u64, conn: Conne
 async fn path_loop(inner: Arc<Inner>, peer: PeerId, generation: u64, conn: Connection) {
     let mut ticker = interval(PATH_POLL_INTERVAL);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    // The interval's first tick completes immediately, so the first sample does
+    // not wait a whole `PATH_POLL_INTERVAL`. `attach` already sampled once; this
+    // just keeps the cadence aligned with connection start.
+    ticker.tick().await;
     loop {
         ticker.tick().await;
         if conn.close_reason().is_some() {

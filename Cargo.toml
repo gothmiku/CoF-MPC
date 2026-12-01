@@ -62,7 +62,9 @@ tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
 thiserror = "=2.0.21"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
-tokio = { version = "=1.54.0", features = [
+# 1.54.0 was yanked (RUSTSEC-2026-0384: race between Interval::poll_tick and
+# the multi-threaded time driver, use-after-free). 1.54.1 is the patched release.
+tokio = { version = "=1.54.1", features = [
     "io-std",
     "io-util",
     "macros",

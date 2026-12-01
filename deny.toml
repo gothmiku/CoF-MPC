@@ -32,6 +32,12 @@ allow = [
     "CC0-1.0",
     "BSL-1.0",
     "CDLA-Permissive-2.0",
+    # Reached through iroh-relay's wasm websocket stack
+    # (ws_stream_wasm -> async_io_stream -> pharos). The Unlicense is a
+    # public-domain dedication; `cargo deny` reports it as OSI approved and
+    # FSF Free/Libre. Allowed deliberately after reading the licence text,
+    # not as part of a blanket allow.
+    "Unlicense",
 ]
 
 [[licenses.clarify]]
@@ -45,7 +51,15 @@ license-files = []
 
 [bans]
 multiple-versions = "warn"
+# Workspace members reference each other with `path = "../gs-..."`, which
+# cargo-deny reports as a wildcard because a path dependency carries no
+# version requirement of its own. Those are first-party crates built from this
+# repository, so path wildcards are allowed; a wildcard version requirement on
+# a crates.io dependency is still denied. (The workspace sets
+# `publish = false`, so the path deps are only ever satisfied from the
+# checkout.)
 wildcards = "deny"
+allow-wildcard-paths = true
 deny = [
     # No C crypto stacks in the trust path (project rule).
     { crate = "openssl-sys", reason = "use rustls; OpenSSL needs system headers and breaks static Linux builds" },
