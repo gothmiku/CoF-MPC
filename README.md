@@ -64,8 +64,8 @@ wondering how much to trust any given feature.
 You need **Rust 1.91 or newer** (iroh 1.5 requires it) and **Node 24**.
 
 ```bash
-git clone https://github.com/OWNER/cof-mp
-cd cof-mp
+git clone https://github.com/gothmiku/CoF-MPC
+cd CoF-MPC
 
 cd crates/gs-app/ui && npm ci && cd ../../..
 cargo run -p gs-app
@@ -84,7 +84,11 @@ cargo tauri build --config crates/gs-app/tauri.release.conf.json
 ```
 
 You get an NSIS `.exe` on Windows (per-user, never asks for admin) and a `.deb`,
-`.rpm` and `.AppImage` on Linux. Details in `docs/PACKAGING.md`.
+`.rpm` and `.AppImage` on Linux. A release build also needs the update signing
+key in the environment — `docs/PACKAGING.md` has the PowerShell and bash
+commands. Updates are fetched from this repository's GitHub releases.
+
+Details in `docs/PACKAGING.md` and `docs/UPDATES.md`.
 
 ## The CLI way
 

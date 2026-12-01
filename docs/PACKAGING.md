@@ -36,6 +36,8 @@ uninstall entry to `HKCU`. It cannot elevate, by construction.
 cargo install tauri-cli --version 2.12.6 --locked     # provides `cargo tauri`
 
 # Windows and Linux, with updater artifacts enabled
+# (this needs the signing key in the environment; see "Building a signed
+#  release locally" below for the PowerShell/Linux incantations)
 cargo tauri build --config crates/gs-app/tauri.release.conf.json
 ```
 
@@ -91,22 +93,197 @@ background poller and no silent download.
   manager command instead of a download button. Writing over root-owned files
   from a user application would fail anyway.
 
-Generate the signing key pair once, on a machine you trust:
+## Generating the update signing key
 
-```bash
-cargo tauri signer generate -- -w ~/.tauri/goldsrc-p2p.key
+The updater refuses to install anything it cannot verify, so a release build
+needs a key pair. The private half signs; the public half is baked into
+`tauri.conf.json` and is what every installed client trusts.
+
+Generate it **once**, outside the repository, on a machine you trust. The
+private key must never be committed, pasted into an issue, or put in a build
+log; `.gitignore` blocks `*.key` as a second line of defence, not as the
+primary one.
+
+### Windows (PowerShell)
+
+```powershell
+New-Item -ItemType Directory -Force -Path "$HOME\.tauri" | Out-Null
+& "$HOME\.cargo\bin\cargo-tauri.exe" signer generate -w "$HOME\.tauri\goldsrc-p2p-updater.key"
 ```
 
-Put the **public** key into `plugins.updater.pubkey` in `tauri.conf.json` and
-the private key into the `TAURI_SIGNING_PRIVATE_KEY` repository secret (plus
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). The private key never goes into the
-repository, an issue, or a build log.
+### Linux
 
-The update endpoint is `plugins.updater.endpoints` in `tauri.conf.json`;
-`release.yml` uploads `latest.json` and the `.sig` files to the GitHub release
-it creates. `plugins.updater.windows.installMode` is `passive`: the NSIS update
-shows progress without asking anything, which still needs no elevation because
-the install is per-user.
+```bash
+cargo tauri signer generate -w "$HOME/.tauri/goldsrc-p2p-updater.key"
+```
+
+Both write two files:
+
+| File | Contents | Safe to publish? |
+| ---- | -------- | ---------------- |
+| `goldsrc-p2p-updater.key` | the **secret** key, base64 | **never** |
+| `goldsrc-p2p-updater.key.pub` | the **public** key, base64 | yes |
+
+If the command prompts for a password, set one. `tauri-cli` stores it in the
+minisign secret-key box (`generate_encrypted_keypair`); with no password an
+empty one is used, which the CLI also accepts at signing time
+(`updater_signature::secret_key` assumes an empty password when stdin is not a
+terminal). A password is not a substitute for keeping the file safe: the file
+and the password are needed together.
+
+> **Back both up offline.** Losing the key **or** its password makes it
+> impossible to sign another update. The only way to introduce a new key is a
+> release signed with the old one (see `docs/UPDATES.md`), so a lost key means
+> every installed client must be reinstalled by hand.
+
+Then copy the **public** key into the config. `plugins.updater.pubkey` holds
+`base64(PublicKeyBox::to_string())`, which is exactly what the `.pub` file
+contains, so its single line goes in verbatim:
+
+```powershell
+(Get-Content "$HOME\.tauri\goldsrc-p2p-updater.key.pub" -Raw).Trim()
+```
+
+An empty `pubkey` disables the updater for every installed client by design.
+
+### Where the key must NOT go
+
+* Not in the repository (`.gitignore` covers `*.key`, `*.key.*`).
+* Not in the `plugins.updater.pubkey` field. Only the public half belongs there.
+* Not on a command line: `cargo tauri signer generate --password ...` leaks into
+  shell history and the process list, which is the same reason the signal
+  server's token options take a *file* (`docs/SIGNAL.md`).
+
+
+## Building a signed release locally
+
+`tauri.release.conf.json` switches on `createUpdaterArtifacts`, and once the
+public key is set `tauri-cli` refuses to bundle without the private key:
+
+```
+Error A public key has been found, but no private key. Make sure to set
+`TAURI_SIGNING_PRIVATE_KEY` environment variable.
+```
+
+That message comes from `sign_updaters` in `tauri-cli`, which runs whenever
+`settings.updater()` is `Some` and an updatable bundle type (NSIS, AppImage,
+deb, rpm) was produced. Provide the key through two environment variables. Both
+a **literal base64 string** and a **path to the file** are accepted
+(`bundle.rs` checks `Path::new(&private_key).exists()`).
+
+### Windows (PowerShell)
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "$HOME\.tauri\goldsrc-p2p-updater.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host "update key password"
+cargo tauri build --config crates/gs-app/tauri.release.conf.json
+```
+
+`Read-Host` without `-AsSecureString` is deliberate: the CLI needs plain text in
+the environment, and a `SecureString` would marshal as an unusable blob. The
+password ends up in this window's process environment (visible to your own
+account only) and never on a command line.
+
+### Linux
+
+```bash
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/goldsrc-p2p-updater.key"
+read -r -s -p "update key password: " TAURI_SIGNING_PRIVATE_KEY_PASSWORD; echo
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+cargo tauri build --config crates/gs-app/tauri.release.conf.json
+```
+
+### Unsigned local builds
+
+`cargo build`, `cargo run`, and `cargo tauri build` **without**
+`--config crates/gs-app/tauri.release.conf.json` leave `createUpdaterArtifacts`
+off, so they produce no updater artifacts and never ask for a key.
+
+`plugins.updater.windows.installMode` is `passive`: the NSIS update shows
+progress without asking anything, which still needs no elevation because the
+install is per-user.
+
+## The release workflow and the manifest
+
+`release.yml` passes both secrets to `tauri-action`, which produces the `.sig`
+files and a single `latest.json` for the release. Its shape is a **platform
+map**, not one file per platform:
+
+```json
+{
+  "version": "0.1.1",
+  "notes": "...",
+  "pub_date": "2026-12-01T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": { "signature": "...", "url": "https://..." },
+    "linux-x86_64":   { "signature": "...", "url": "https://..." }
+  }
+}
+```
+
+Because it is one file attached to the release, the endpoint cannot use
+`{{target}}`/`{{arch}}`/`{{current_version}}` templating. It points at the
+release asset directly:
+
+```
+https://github.com/gothmiku/CoF-MPC/releases/latest/download/latest.json
+```
+
+Two consequences worth knowing:
+
+* `/releases/latest` is the newest **published, non-prerelease** release. A
+  draft created by `workflow_dispatch` is invisible to it, so a draft must be
+  published before any client can see it.
+* `tauri-action`'s `updaterJsonPreferNsis` input defaults to `false`, which
+  ranks `.msi.sig` above `.exe.sig` when choosing the primary `windows-x86_64`
+  entry. This project ships no MSI, so `release.yml` sets it to `true`
+  explicitly rather than relying on there being nothing to prefer.
+
+## Verifying a signed release by hand
+
+`tauri signer` (tauri-cli 2.12.6) provides only `generate` and `sign`, so a
+signature is checked with `minisign`. **`plugins.updater.pubkey` is base64**,
+while `minisign -P` expects the raw `RW...` key, so it must be decoded first
+(the previous one-liner passed the base64 straight to `-P`, which cannot work).
+
+### Linux
+
+```bash
+jq -r '.plugins.updater.pubkey' crates/gs-app/tauri.conf.json \
+  | base64 -d > /tmp/goldsrc-pub.key
+minisign -V -P "$(cat /tmp/goldsrc-pub.key)" \
+  -m GoldSrc*.AppImage -x GoldSrc*.AppImage.sig
+```
+
+### Windows (PowerShell)
+
+```powershell
+$b64 = (Get-Content crates/gs-app/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) |
+  Set-Content -NoNewline "$env:TEMP\goldsrc-pub.key"
+$raw = (Get-Content "$env:TEMP\goldsrc-pub.key" -Raw).Trim()
+minisign -V -P $raw -m "GoldSrc P2P_0.1.1_x64-setup.exe" `
+  -x "GoldSrc P2P_0.1.1_x64-setup.exe.sig"
+
+# NSIS installer: Authenticode, when WINDOWS_CERTIFICATE was set.
+Get-AuthenticodeSignature .\GoldSrc*.exe | Format-List
+```
+
+The `.sig` file is the base64 of a minisign signature box, which `minisign`
+accepts directly. An installer whose signature is valid but whose publisher
+differs from `bundle.publisher` is not ours: do not run it.
+
+### Checking the key matches the config before tagging a release
+
+`tauri-cli` only warns when the secret's key ID differs from the configured
+public key (`sign_updaters` compares `signature.keynum()` against
+`public_key.keynum()`) and still writes the artifacts, so catch it earlier by
+signing a throwaway file and verifying it with the commands above:
+
+```powershell
+"test" | Set-Content "$env:TEMP\gs-probe.txt"
+& "$HOME\.cargo\bin\cargo-tauri.exe" signer sign "$env:TEMP\gs-probe.txt"
+```
 
 ## What an uninstall leaves behind
 
@@ -135,22 +312,3 @@ The other formats remove exactly what their package manager installed
 (`/usr/bin/goldsrc-p2p`, the `.desktop` file, the icons). A Flatpak keeps its
 sandbox home until `flatpak uninstall --delete-data`.
 
-## Verifying a signed release by hand
-
-`tauri signer` (tauri-cli 2.12.6) provides only `generate` and `sign`, so a
-signature is checked with `minisign` and the public key from
-`plugins.updater.pubkey`:
-
-```bash
-# The .sig file is a detached minisign signature of the artifact.
-minisign -V -P "$(jq -r '.plugins.updater.pubkey' crates/gs-app/tauri.conf.json)" \
-  -m GoldSrc*.AppImage -x GoldSrc*.AppImage.sig
-
-# NSIS installer: Authenticode, when WINDOWS_CERTIFICATE was set.
-powershell -Command "Get-AuthenticodeSignature .\GoldSrc*.exe | Format-List"
-```
-
-An installer whose signature is valid but whose publisher differs from
-`bundle.publisher` is not ours: do not run it. `minisign` verifies the artifact
-signature only; the trusted comment that carries the app version is what binds
-it to a version when `requireSignedVersion` is enabled in the updater config.

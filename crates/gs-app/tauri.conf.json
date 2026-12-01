@@ -8,9 +8,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJCOEI0MzhGNzE1NTkyN0UKUldSK2tsVnhqME9MSzErOWZBWUhuZXVDZE0rT3ZqdGtsUVUrSkVyZXhOZ3BPQkNoejhwQ0lPeGYK",
       "endpoints": [
-        "https://updates.goldsrc.p2p/{{target}}/{{arch}}/{{current_version}}"
+        "https://github.com/gothmiku/CoF-MPC/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

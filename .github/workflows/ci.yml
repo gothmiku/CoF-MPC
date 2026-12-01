@@ -28,7 +28,7 @@ jobs:
     name: rustfmt
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The runner's preinstalled Rust is not pinned; the workspace needs 1.91
       # (rust-version) and iroh 1.5.0 declares it, so install it explicitly.
       - uses: dtolnay/rust-toolchain@stable
@@ -42,44 +42,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # gs-cli is excluded on Windows: it is the only crate whose tests pull
-          # in gs-testkit -> gs-transport-udp, and those tests run on the Linux
-          # legs. That is a scoping choice, not evidence they fail on Windows.
+          # Full workspace on every OS. gs-cli used to be excluded on Windows
+          # because its gs-testkit dev-dependency pulls in gs-transport-udp; it
+          # turns out gs-cli has no tests/ directory at all, so only its 12 unit
+          # tests run, and those pass on Windows (verified locally on
+          # 2026-12-01 before removing the exclusion).
           - name: windows
             os: windows-latest
-            linux-deps: ""
-            skip-crates: gs-cli
+            skip-crates: ""
           - name: ubuntu
             os: ubuntu-24.04
-            linux-deps: apt
-            skip-crates: ""
-          # Fedora is a native job rather than a `fedora:42` container: the base
-          # image has no Node, so the UI bundle cannot be built in it. This job
-          # installs Fedora's system packages and uses the same runner.
-          - name: fedora
-            os: ubuntu-24.04
-            linux-deps: dnf
             skip-crates: ""
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: crates/gs-app/ui/package-lock.json
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux build dependencies (Ubuntu)
-        if: matrix.linux-deps == 'apt'
+        if: matrix.os == 'ubuntu-24.04'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev pkg-config libssl-dev
-      # libxdo-devel is the header tauri's default `linux-libxdo` feature links;
-      # without it, build scripts fail before clippy runs.
-      - name: Install Linux build dependencies (Fedora)
-        if: matrix.linux-deps == 'dnf'
-        run: sudo dnf install -y gcc gcc-c++ make pkgconf-pkg-config webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
       - name: Install frontend dependencies
         working-directory: crates/gs-app/ui
         run: npm ci --no-audit --no-fund
@@ -93,19 +81,62 @@ jobs:
       - name: test
         run: cargo test --workspace ${{ matrix.skip-crates && format('--exclude {0}', matrix.skip-crates) || '' }}
 
+  # Fedora runs in a real Fedora container on an Ubuntu runner (GitHub only
+  # hosts Ubuntu/Windows/macOS runners). The container has no Node, and
+  # crates/gs-app/build.rs must build the Svelte bundle, so Node is installed
+  # inside it here rather than relying on the runner's copy.
+  test-fedora:
+    name: test (fedora)
+    runs-on: ubuntu-24.04
+    container: fedora:42
+    steps:
+      - name: Install Fedora build dependencies
+        # libxdo-devel is the header tauri's default `linux-libxdo` feature
+        # links; without it build scripts fail before clippy runs.
+        run: |
+          dnf install -y \
+            gcc gcc-c++ make pkgconf-pkg-config git tar gzip which findutils \
+            webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel \
+            librsvg2-devel libxdo-devel openssl-devel \
+            nodejs npm
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install frontend dependencies
+        working-directory: crates/gs-app/ui
+        run: |
+          node --version
+          npm --version
+          npm ci --no-audit --no-fund
+      - name: typecheck
+        working-directory: crates/gs-app/ui
+        run: npx --no-install tsc --noEmit
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: test
+        run: cargo test --workspace
+
   supply-chain:
     name: cargo-audit and cargo-deny
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # `cargo install` below compiles cargo-audit and cargo-deny, so it needs a
       # toolchain that meets their MSRVs, whatever the runner ships.
       - uses: dtolnay/rust-toolchain@stable
       - name: Install audit and deny
         # Pinned so a new release cannot change the gate mid-pull-request.
-        # Versions checked against crates.io on 2026-11-22.
+        # Versions checked against crates.io on 2026-12-01.
         run: cargo install cargo-audit --version 0.23.0 --locked && cargo install cargo-deny --version 0.22.0 --locked
       - name: cargo audit (RustSec advisories against Cargo.lock)
-        run: cargo audit --deny warnings
+        # Plain `cargo audit`, deliberately. Vulnerability advisories already
+        # exit non-zero; unmaintained/unsound/yanked crates are reported as
+        # warnings. `--deny warnings` is NOT used because that value expands to
+        # every DenyKind (DenyOption::all() in cargo-audit's config.rs), which
+        # makes a yanked transitive dependency fail the gate. `--deny
+        # vulnerabilities` is not a valid value at all.
+        run: cargo audit
       - name: cargo deny (licences, bans, sources, advisories)
         run: cargo deny --all-features check

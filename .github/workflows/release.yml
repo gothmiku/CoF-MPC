@@ -9,6 +9,11 @@ name: release
 #   WINDOWS_CERTIFICATE                base64 PFX for Authenticode signing
 #   WINDOWS_CERTIFICATE_PASSWORD       PFX password
 #
+# The TAURI_SIGNING_* pair is scoped to the "Signing Key" GitHub environment.
+# The publish job below therefore declares `environment: Signing Key`; without
+# it GitHub hands the job empty strings and every build silently ships
+# unsigned. WINDOWS_CERTIFICATE (when used) must live in the same environment.
+#
 # There is no MSI on purpose: WiX MSI is per-machine and needs elevation, which
 # the project forbids. See docs/PACKAGING.md.
 
@@ -31,6 +36,11 @@ env:
 jobs:
   publish:
     name: build (${{ matrix.os }})
+    # The TAURI_SIGNING_* secrets are scoped to this GitHub environment, so the
+    # job must name it or the values resolve to empty strings. Only this job
+    # (the one that actually signs) gets them; nothing else in either workflow
+    # references the signing key.
+    environment: Signing Key
     strategy:
       fail-fast: false
       matrix:
@@ -43,8 +53,8 @@ jobs:
             args: ""
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
       - name: Install Linux build dependencies
@@ -64,6 +74,11 @@ jobs:
           releaseName: "GoldSrc P2P ${{ github.ref_name }}"
           releaseDraft: ${{ github.event.inputs.draft || 'false' }}
           prerelease: false
+          # There is no MSI (see docs/PACKAGING.md), so the updater manifest's
+          # primary `windows-x86_64` entry must point at the NSIS setup.exe.
+          # Without this the action sorts the .msi.sig (priority 100) above the
+          # .exe.sig (99) and only falls back to NSIS because no MSI exists.
+          updaterJsonPreferNsis: true
           # `createUpdaterArtifacts` is off in tauri.conf.json so development
           # builds stay unsigned; it is switched on here for release artifacts
           # only, which is what produces the .sig files and latest.json.

@@ -15,6 +15,26 @@ The app decides from where it is installed (`/usr/bin`, `/usr/lib`,
 behaves correctly however it was installed. For package-manager installs the
 update card shows the command to run instead of a download button.
 
+## Where the manifest lives
+
+The endpoint is a single GitHub release asset:
+
+```
+https://github.com/gothmiku/CoF-MPC/releases/latest/download/latest.json
+```
+
+`tauri-action` writes one `latest.json` per release containing a **platform
+map** (`windows-x86_64`, `linux-x86_64`, ...), so there is no per-platform URL
+to template. Consequences:
+
+* `/releases/latest` resolves to the newest **published, non-prerelease**
+  release. A draft (`workflow_dispatch` defaults to a draft) is not visible
+  there, so it must be published before clients can see it.
+* The Windows entry must be the NSIS `.exe`. `tauri-action`'s
+  `updaterJsonPreferNsis` input defaults to `false` (it ranks `.msi.sig`
+  higher), so `release.yml` sets it to `true` explicitly. This project ships no
+  MSI at all, which is why that only *would* work by luck today.
+
 ## The signed manifest
 
 A release publishes, per platform, the installer plus a detached minisign
@@ -30,6 +50,11 @@ URL. The app:
 A build with an empty public key (every build made locally from this tree until
 someone generates a key) fails step 3 and installs nothing. That is deliberate:
 an unsigned updater is an arbitrary-code-execution channel.
+
+Note that a *build* also needs the private key as soon as the public key is
+set: `tauri-cli` refuses to bundle updater artifacts without
+`TAURI_SIGNING_PRIVATE_KEY`. See `docs/PACKAGING.md` for generating the pair and
+for the exact PowerShell/Linux commands.
 
 ## Checking, not polling
 

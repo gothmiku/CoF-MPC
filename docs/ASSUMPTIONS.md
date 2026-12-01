@@ -67,3 +67,12 @@
 
 48. The iroh public relay map (`RelayMode::Default`) is what an app built without `GS_RELAY_URL` uses. Whether those relays are reachable from a typical home network, and what latency they add before the direct upgrade, is unmeasured here.
 
+49. The update signing key is generated with `cargo tauri signer generate` on Windows, where `write_secret_key` skips its `0o600` branch (that code is `#[cfg(unix)]`), so the secret's protection on Windows is only the user-profile ACL: readable by the owning account and by an administrator, not by other standard users. Never observed by testing permissions directly; it is read from tauri-cli 2.12.6's source (`helpers/updater_signature.rs`). If that is not good enough, keep the key in a password manager and materialize it to a temp file only for a build.
+
+50. `tauri-action`'s `latest.json` is a single release asset containing a platform map (`windows-x86_64`, `linux-x86_64`, ...), read from the action's `src/upload-version-json.ts`. The updater endpoint is therefore `.../releases/latest/download/latest.json` with no `{{target}}`/`{{arch}}` templating. Not verified by a real release: nothing in this repository has produced or consumed a `latest.json` yet.
+
+51. `updaterJsonPreferNsis` defaults to `false` in `tauri-action`'s `action.yml`, while its `signaturePriority` ranks `.msi.sig` (100) above `.exe.sig` (99). This project ships no MSI, so NSIS would win anyway, but `release.yml` now sets the input to `true` so the primary `windows-x86_64` entry does not depend on that accident. The sort order was read from the action's source; it has not been observed on a real tag push.
+
+52. `/releases/latest` ignores drafts and prereleases (documented GitHub behaviour). `release.yml`'s `workflow_dispatch` path creates a draft by default, so an app pointed at that endpoint cannot see a release built that way until it is published. Not verified against this repository.
+
+

@@ -30,10 +30,24 @@ Thumbs.db
 
 # Secrets and generated certificates: relay/signal TLS keys, release signing
 # keys, and anything an operator keeps beside the binaries.
+#
+# The updater signing key lives OUTSIDE the repository, in $HOME/.tauri:
+#   Windows: C:\Users\<you>\.tauri\goldsrc-p2p-updater.key
+#   Linux:   /home/<you>/.tauri/goldsrc-p2p-updater.key
+# The patterns below are the safety net for the case where someone generates
+# one inside the tree by accident. Verified with git check-ignore:
+#   *.key        -> matches `foo.key`, `crates/gs-app/updater.key`
+#   *.key.*      -> matches `foo.key.old` backups AND `foo.key.pub`
+# and a public key (`*.key.pub`) being blocked is accepted on purpose: it is
+# only ever produced next to the secret, so anything that produces it in the
+# tree has already put the secret in the tree too.
+# Check any path for real with:
+#   git check-ignore -v path/to/goldsrc-p2p-updater.key   # must print a match
 .env
 .env.*
 *.pem
 *.key
+*.key.*
 *.pfx
 
 # Local scratch space
