@@ -123,12 +123,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # linuxdeploy ships its own `strip`, which fails on Ubuntu 24.04's
           # newer toolchain when it tries to strip ELF `.relr.dyn` relocation
-          # sections. The symptom is the bare "failed to run linuxdeploy" from
-          # tauri-bundler, which does not name the failing step; `--verbose`
-          # (passed through `args`) is what would name it if this ever fails
-          # again. This is the accepted workaround, acknowledged by a Tauri
-          # maintainer in tauri-apps/tauri#14796: "the requirement to build
-          # with NO_STRIP=true set is not news". Skipping strip only makes the
+          # sections (`Strip call failed: ... unknown type [0x13] section
+          # '.relr.dyn'`, tauri-apps/tauri#8929). The symptom is the bare
+          # "failed to run linuxdeploy" from tauri-bundler, which does not name
+          # the failing step; `--verbose` (passed through `args`) is what would
+          # name it if this ever fails again. Skipping strip only makes the
           # AppImage larger; it does not affect deb/rpm.
           #
           # KEEP THIS IN STEP WITH the local `NO_STRIP` note in
@@ -167,3 +166,27 @@ jobs:
           # version for the release name and latest.json, and the CLI runs with
           # that same cwd.
           args: --config tauri.release.conf.json --verbose
+
+      # Kept until the AppImage leg has built green once. AppImage failures
+      # arrive as a bare "failed to run linuxdeploy" unless `--verbose` names the
+      # step, and even then linuxdeploy only says which entry it could not
+      # satisfy ("Could not find suitable icon for Icon entry: ..."). This
+      # prints the generated desktop file and the icons that were actually
+      # installed, so a name mismatch is visible instead of inferred. Delete it
+      # once the AppImage builds green.
+      #
+      # `tauri-action` runs from the repository root, so `target/release/bundle`
+      # is the CI target directory. The first block is not part of the minimum
+      # diagnostic: it shows where the AppDir really landed, which is what
+      # matters if the two paths used below ever stop existing.
+      - name: Inspect AppDir on failure
+        if: failure() && matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          echo "--- bundle tree ---"
+          find target/release/bundle -maxdepth 2 -print 2>/dev/null | sort
+          d="target/release/bundle/appimage/GoldSrc P2P.AppDir"
+          echo "--- desktop file ---"
+          cat "$d/usr/share/applications/GoldSrc P2P.desktop"
+          echo "--- icons ---"
+          find "$d/usr/share/icons" -type f
