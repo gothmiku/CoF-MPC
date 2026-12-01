@@ -84,7 +84,36 @@ instead of the Tauri CLI. The effective command is:
 tauri build --config tauri.release.conf.json      # cwd: crates/gs-app
 ```
 
-## The installer-time firewall rule (Windows)
+## AppImage bundling and `NO_STRIP`
+
+`release.yml` sets `NO_STRIP: "true"` on the `tauri-apps/tauri-action` step.
+linuxdeploy ships its own `strip`, and on Ubuntu 24.04's newer toolchain that
+strip fails on ELF `.relr.dyn` relocation sections. The failure surfaces as the
+bare `failed to run linuxdeploy`, because tauri-bundler does not name the
+failing step. This is a known, maintainer-acknowledged requirement
+([tauri-apps/tauri#14796](https://github.com/tauri-apps/tauri/issues/14796):
+"the requirement to build with `NO_STRIP=true` set is not news").
+
+Consequences worth knowing:
+
+* Skipping strip only makes the AppImage **larger**. It does not change deb,
+  rpm, the NSIS installer, the signature, or the updater manifest.
+* It is Linux-only in effect: linuxdeploy never runs during a Windows build, so
+  the variable is inert there.
+* A local `cargo tauri build` that produces an AppImage needs the same variable.
+  Linux:
+
+  ```bash
+  NO_STRIP=true cargo tauri build --config crates/gs-app/tauri.release.conf.json
+  ```
+
+  If it still fails, add `--verbose` (it goes through the CLI, not through the
+  environment) and read the linuxdeploy output before adding another
+  workaround; the bare error names no step by design.
+
+If a future tauri-bundler replaces linuxdeploy (the new AppImage bundler), this
+variable stops mattering and should be removed rather than left as folklore.
+
 
 `crates/gs-app/windows/installer-hooks.nsh` adds one **program-scoped** rule
 after installation and removes it on uninstall:

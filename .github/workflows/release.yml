@@ -121,6 +121,21 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # linuxdeploy ships its own `strip`, which fails on Ubuntu 24.04's
+          # newer toolchain when it tries to strip ELF `.relr.dyn` relocation
+          # sections. The symptom is the bare "failed to run linuxdeploy" from
+          # tauri-bundler, which does not name the failing step; `--verbose`
+          # (passed through `args`) is what would name it if this ever fails
+          # again. This is the accepted workaround, acknowledged by a Tauri
+          # maintainer in tauri-apps/tauri#14796: "the requirement to build
+          # with NO_STRIP=true set is not news". Skipping strip only makes the
+          # AppImage larger; it does not affect deb/rpm.
+          #
+          # KEEP THIS IN STEP WITH the local `NO_STRIP` note in
+          # docs/PACKAGING.md.
+          #
+          # Windows is unaffected: linuxdeploy never runs there.
+          NO_STRIP: "true"
         with:
           # tauri.conf.json, tauri.release.conf.json and ui/ all live here.
           projectPath: crates/gs-app
