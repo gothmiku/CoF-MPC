@@ -58,6 +58,22 @@ The frontend bundle is built by `crates/gs-app/build.rs` (it runs
 (`npm ci`) in every test job and lets the build script produce the bundle; source
 packages (AUR, Flatpak) build it from source and therefore need Node.js.
 
+`release.yml` does not rely on that: `tauri build` embeds `ui/dist`, and the
+build script only runs after Tauri has already accepted the config, so the
+release job builds the bundle explicitly before invoking `tauri-action`:
+
+```bash
+# in crates/gs-app/ui, on both the Windows and the Ubuntu runner
+npm ci --no-audit --no-fund
+npm run build
+test -f dist/index.html          # index.html plus a non-empty dist/assets
+```
+
+`tauri-action` then runs with `projectPath: crates/gs-app`, so the app's
+`tauri.conf.json` and its `frontendDist: "ui/dist"` are what Tauri resolves.
+npm is the only package manager in the tree (`crates/gs-app/ui/package-lock.json`,
+lockfileVersion 3); there is no pnpm or yarn metadata.
+
 ## The installer-time firewall rule (Windows)
 
 `crates/gs-app/windows/installer-hooks.nsh` adds one **program-scoped** rule

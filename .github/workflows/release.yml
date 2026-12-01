@@ -54,9 +54,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      # The runner's preinstalled Rust is not pinned; the workspace declares
+      # rust-version = 1.91 and iroh 1.5.0 requires it. Same reasoning as ci.yml.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Node 24 is what the app was verified against (docs/PROGRESS.md 2h). The
+      # npm cache is keyed on the only lockfile in the tree: the UI has no
+      # pnpm or yarn metadata anywhere.
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/gs-app/ui/package-lock.json
       - name: Install Linux build dependencies
         if: matrix.os == 'ubuntu-24.04'
         run: |
@@ -64,12 +73,59 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev pkg-config libssl-dev rpm
+      # `tauri::generate_context!` embeds crates/gs-app/ui/dist at compile time,
+      # so the bundle has to exist before `tauri build` starts. crates/gs-app's
+      # build.rs is not enough on its own: it only runs once Cargo compiles
+      # gs-app, which cannot happen if Tauri aborts for lack of web assets.
+      # There is no `beforeBuildCommand` on purpose (see docs/PROGRESS.md 2h),
+      # so this is the one and only production frontend build.
+      #
+      # `npm ci` rather than `npm install`: it is lockfile-exact and fails if
+      # package.json and package-lock.json disagree.
+      - name: Install frontend dependencies
+        working-directory: crates/gs-app/ui
+        run: npm ci --no-audit --no-fund
+      - name: Build frontend bundle
+        working-directory: crates/gs-app/ui
+        run: npm run build
+      # Two steps so both ends of the path are asserted: the bundle Vite writes
+      # (POSIX leg, inside the UI directory) and the directory Tauri resolves
+      # `frontendDist: "ui/dist"` to (Windows leg, alongside tauri.conf.json).
+      - name: Verify frontend bundle
+        shell: bash
+        working-directory: crates/gs-app/ui
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          test -d dist/assets
+          test -n "$(ls -A dist/assets)"
+          echo "frontend bundle present:"
+          ls -la dist
+          ls -la dist/assets
+      - name: Verify frontendDist target
+        shell: bash
+        working-directory: crates/gs-app
+        run: |
+          set -euo pipefail
+          # Resolved from tauri.conf.json's `build.frontendDist: "ui/dist"`.
+          test -f ui/dist/index.html
+          test -d ui/dist/assets
+          test -n "$(ls -A ui/dist/assets)"
+          echo "tauri frontendDist target present: $(pwd)/ui/dist"
+          ls -la ui/dist
+      # projectPath runs `tauri build` inside crates/gs-app, which is where
+      # tauri.conf.json and the UI live. Without it the action resolves
+      # <repo-root>/tauri.conf.json (there is none) and looks for
+      # <repo-root>/ui/dist, which is why release builds failed with
+      # "Unable to find your web assets".
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          # tauri.conf.json, tauri.release.conf.json and ui/ all live here.
+          projectPath: crates/gs-app
           tagName: ${{ github.ref_name }}
           releaseName: "GoldSrc P2P ${{ github.ref_name }}"
           releaseDraft: ${{ github.event.inputs.draft || 'false' }}

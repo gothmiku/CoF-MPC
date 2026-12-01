@@ -83,5 +83,7 @@
 
 
 
+56. `tauri-apps/tauri-action@v0` with `projectPath: crates/gs-app` resolves `tauri.conf.json`, `build.frontendDist: "ui/dist"` and a bare `--config crates/gs-app/tauri.release.conf.json` the way `docs/PACKAGING.md` describes for `cargo tauri build` (config and bundle paths relative to `projectPath`, `--config` relative to the directory the CLI runs in). This was read from the action's behaviour and the Tauri CLI's conventions, not observed: no `tauri build` could be executed on this machine (the WSL shell here cannot run `.exe` files, so neither `cargo` nor `cargo-tauri` is reachable), and no GitHub runner has executed `release.yml`. If the merge or the asset lookup turns out to be relative to the runner's working directory instead, the symptom would be the same "Unable to find your web assets" error, and the fix would be to move the `--config` argument to a path that the action resolves under `projectPath`. TEST: one `workflow_dispatch` run of `release.yml`.
+
 
 
