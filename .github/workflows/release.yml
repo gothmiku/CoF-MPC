@@ -166,4 +166,4 @@ jobs:
           # (`config.mergeUserConfig(projectPath, c)`) to read productName and
           # version for the release name and latest.json, and the CLI runs with
           # that same cwd.
-          args: --config tauri.release.conf.json
+          args: --config tauri.release.conf.json --verbose
