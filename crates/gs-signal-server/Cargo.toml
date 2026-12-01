@@ -1,0 +1,39 @@
+[package]
+name = "gs-signal-server"
+description = "Room-code signaling for GoldSrc P2P: short-TTL codes, rate limits, host approval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "gs_signal_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "gs-signal-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+arc-swap = "=1.9.5"
+axum.workspace = true
+axum-server.workspace = true
+clap.workspace = true
+getrandom = "=0.4.3"
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

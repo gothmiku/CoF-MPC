@@ -1,0 +1,19 @@
+[package]
+name = "gs-transport-udp"
+description = "Unauthenticated UDP development transport behind --insecure-dev-transport"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+gs-core = { path = "../gs-core" }
+socket2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

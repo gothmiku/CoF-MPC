@@ -1,0 +1,78 @@
+# Maintainer: GoldSrc P2P contributors
+#
+# Builds the launcher from the tagged source tarball. Nothing here needs root
+# beyond makepkg's own fakeroot step, and the install lives entirely under /usr.
+#
+# Two rpm/deb/AppImage alternatives exist in the release assets; this PKGBUILD
+# exists so Arch users get updates through pacman instead of the in-app updater
+# (the app detects a /usr/bin install and refuses to update itself).
+#
+# Before first submission, regenerate the checksums:
+#   updpkgsums && makepkg --printsrcinfo > .SRCINFO
+
+pkgname=goldsrc-p2p-git
+# The -git suffix is only honest if the source tracks a branch. This builds the
+# release tag, so the package should be renamed to `goldsrc-p2p` when the first
+# tag is published and `pkgver` comes from that tag.
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="One-click Cry of Fear (GoldSrc) co-op over the internet through an iroh tunnel"
+arch=('x86_64')
+url="https://github.com/OWNER/cof-mp"
+license=('MIT' 'Apache')
+depends=(
+  'gtk3'
+  'webkit2gtk-4.1'
+  'libayatana-appindicator'
+  'openssl'
+)
+makedepends=(
+  'cargo'
+  'nodejs'
+  'npm'
+  'rust'
+)
+# The UI is built by crates/gs-app/build.rs with npm, so node is a real build
+# dependency, not an optional one.
+source=("$pkgname-$pkgver.tar.gz::https://github.com/OWNER/cof-mp/archive/refs/tags/v$pkgver.tar.gz")
+# PLACEHOLDER: replace with `updpkgsums` output before publishing.
+sha256sums=('SKIP')
+
+prepare() {
+  cd "cof-mp-$pkgver"
+  # Reproducible dependency resolution: use the committed lockfile as-is.
+  cargo fetch --locked
+}
+
+build() {
+  cd "cof-mp-$pkgver"
+  export CARGO_PROFILE_RELEASE_STRIP=true
+  export CARGO_PROFILE_RELEASE_LTO=thin
+  # `tauri build` would also bundle deb/rpm/AppImage; pacman only needs the
+  # binary, so compile the release binary and package the files by hand.
+  cargo build --release --locked -p gs-app
+}
+
+package() {
+  cd "cof-mp-$pkgver"
+  install -Dm755 target/release/goldsrc-p2p "$pkgdir/usr/bin/goldsrc-p2p"
+
+  install -Dm644 packaging/desktop/dev.goldsrc.p2p.desktop \
+    "$pkgdir/usr/share/applications/dev.goldsrc.p2p.desktop"
+
+  # Only the sizes the repository actually ships (crates/gs-app/icons).
+  install -Dm644 crates/gs-app/icons/32x32.png \
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/dev.goldsrc.p2p.png"
+  install -Dm644 crates/gs-app/icons/128x128.png \
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/dev.goldsrc.p2p.png"
+  install -Dm644 crates/gs-app/icons/128x128@2x.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/dev.goldsrc.p2p.png"
+  install -Dm644 crates/gs-app/icons/icon.png \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/dev.goldsrc.p2p.png"
+
+  # There is no LICENSE file in the tree yet (see docs/PACKAGING.md); install
+  # one as soon as it exists so pacman reports the licence correctly.
+  if [ -f LICENSE ]; then
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  fi
+}

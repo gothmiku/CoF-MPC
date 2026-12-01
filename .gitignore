@@ -1,0 +1,42 @@
+# Rust build output
+/target/
+
+# Frontend: installed packages and the bundle that crates/gs-app/build.rs
+# regenerates on every build. Neither belongs in the repo.
+node_modules/
+crates/gs-app/ui/dist/
+
+# Cargo's local config directory (credentials/registry overrides).
+# NOT Cargo.lock: this workspace is an application, so the lockfile is committed
+# and CI builds with --locked.
+/.cargo/
+
+# Logs. Anything captured with RUST_LOG=debug lands in files like these.
+*.log
+
+# Local packet captures used as evidence for docs/CAPTURE1.md. The numbers are
+# in that document; the .pcapng files themselves stay on the machine that took
+# them (they are binary and contain LAN addresses).
+*.pcapng
+
+# Local tooling and editor state
+/.clinerules/
+/.vscode/
+/.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Secrets and generated certificates: relay/signal TLS keys, release signing
+# keys, and anything an operator keeps beside the binaries.
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+# Local scratch space
+/tmp/
+/scratch/
+

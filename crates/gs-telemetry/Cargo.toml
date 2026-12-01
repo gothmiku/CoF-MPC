@@ -1,0 +1,20 @@
+[package]
+name = "gs-telemetry"
+description = "Opt-in, content-free telemetry for the GoldSrc P2P launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+ureq = { version = "=3.5.2", default-features = false, features = ["json", "rustls"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true

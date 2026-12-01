@@ -1,0 +1,47 @@
+[package]
+name = "gs-app"
+description = "Tauri v2 desktop shell for the GoldSrc P2P launcher"
+version.workspace = true
+edition.workspace = true
+# tauri 2.12.5 declares an MSRV of 1.90. The engine crates stay at 1.88.
+rust-version = "1.90"
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "gs_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "goldsrc-p2p"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+gs-core = { path = "../gs-core" }
+gs-engine = { path = "../gs-engine", features = ["specta"] }
+gs-portmap = { path = "../gs-portmap" }
+gs-signal-server = { path = "../gs-signal-server" }
+gs-telemetry = { path = "../gs-telemetry" }
+gs-transport-iroh = { path = "../gs-transport-iroh" }
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
+specta-typescript.workspace = true
+tauri.workspace = true
+tauri-plugin-process.workspace = true
+tauri-plugin-single-instance.workspace = true
+tauri-plugin-updater.workspace = true
+tauri-specta.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[features]
+# Used by `tauri build`; a plain `cargo build` keeps the dev asset loader.
+custom-protocol = ["tauri/custom-protocol"]
+
+[lints]
+workspace = true

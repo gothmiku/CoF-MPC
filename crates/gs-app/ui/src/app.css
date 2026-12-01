@@ -1,0 +1,228 @@
+:root {
+  color-scheme: dark;
+
+  /* ---- palette (edit these to retheme) -------------------------------- */
+  --bg: #0a0a0a;
+  --bg-elevated: #111111;
+  --fg: #d0d0d0;
+  --fg-bright: #ffffff;
+  --fg-dim: #8a8a8a;
+  --border: #2a2a2a;
+  --danger: #ff4b4b; /* errors, destructive actions */
+  --warn: #ffb000; /* warnings, connecting/reconnecting, high latency */
+
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.5;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#app {
+  height: 100%;
+}
+
+/* Inverted selection, terminal style. */
+::selection {
+  background: var(--fg-bright);
+  color: var(--bg);
+}
+
+/* Thin, dark scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) var(--bg);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border: 1px solid var(--bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-dim);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--bg);
+}
+
+/* Subtle glow on bright text only. */
+h1,
+h2,
+h3,
+code,
+.mono,
+strong {
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  h1,
+  h2,
+  h3,
+  code,
+  .mono,
+  strong {
+    text-shadow: none;
+  }
+}
+
+/* ---- base elements ---------------------------------------------------- */
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 700;
+  color: var(--fg-bright);
+}
+
+h1 {
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+
+p {
+  margin: 0;
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+}
+
+button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--fg-bright);
+  color: var(--bg);
+  border-color: var(--fg-bright);
+}
+
+button:disabled {
+  color: var(--fg-dim);
+  border-color: var(--border);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+button:focus-visible {
+  outline: none;
+  border-color: var(--fg-bright);
+}
+
+button.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: transparent;
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--bg);
+  border-color: var(--danger);
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--fg-bright);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.5rem;
+  caret-color: var(--fg-bright);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--fg-bright);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--fg-dim);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--fg-bright);
+  width: 1em;
+  height: 1em;
+}
+
+/* ---- shared layout helpers ------------------------------------------- */
+
+.card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 1rem;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.muted {
+  color: var(--fg-dim);
+}
+
+.banner {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border);
+}
+
+/* WARN keeps its colour and its literal text label: never colour alone. */
+.banner.warning {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.banner.warning::before {
+  content: "WARN: ";
+  font-weight: 700;
+}
+
+/* Errors get an ERR: prefix so the signal is not carried by colour only. */
+.banner.bad {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.banner.bad::before {
+  content: "ERR: ";
+  font-weight: 700;
+}
+

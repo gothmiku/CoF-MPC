@@ -1,0 +1,111 @@
+name: ci
+
+# Every job builds natively on its own OS. Nothing here runs the real game, a
+# second machine, or any network service: the test suite is loopback-only by
+# design (see docs/PROGRESS.md "Not verified").
+#
+# The frontend bundle is built by crates/gs-app/build.rs, which runs
+# `npm ci` + `npm run build` in crates/gs-app/ui when ui/dist is missing. Each
+# test job therefore installs Node and lets the build script do it, unless a
+# step already built the bundle (then the script reuses it).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # The runner's preinstalled Rust is not pinned; the workspace needs 1.91
+      # (rust-version) and iroh 1.5.0 declares it, so install it explicitly.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  test:
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # gs-cli is excluded on Windows: it is the only crate whose tests pull
+          # in gs-testkit -> gs-transport-udp, and those tests run on the Linux
+          # legs. That is a scoping choice, not evidence they fail on Windows.
+          - name: windows
+            os: windows-latest
+            linux-deps: ""
+            skip-crates: gs-cli
+          - name: ubuntu
+            os: ubuntu-24.04
+            linux-deps: apt
+            skip-crates: ""
+          # Fedora is a native job rather than a `fedora:42` container: the base
+          # image has no Node, so the UI bundle cannot be built in it. This job
+          # installs Fedora's system packages and uses the same runner.
+          - name: fedora
+            os: ubuntu-24.04
+            linux-deps: dnf
+            skip-crates: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/gs-app/ui/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux build dependencies (Ubuntu)
+        if: matrix.linux-deps == 'apt'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev pkg-config libssl-dev
+      # libxdo-devel is the header tauri's default `linux-libxdo` feature links;
+      # without it, build scripts fail before clippy runs.
+      - name: Install Linux build dependencies (Fedora)
+        if: matrix.linux-deps == 'dnf'
+        run: sudo dnf install -y gcc gcc-c++ make pkgconf-pkg-config webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel openssl-devel
+      - name: Install frontend dependencies
+        working-directory: crates/gs-app/ui
+        run: npm ci --no-audit --no-fund
+      # TypeScript sources only (tsconfig.json has noEmit); Svelte components
+      # are not checked until svelte-check is added.
+      - name: typecheck
+        working-directory: crates/gs-app/ui
+        run: npx --no-install tsc --noEmit
+      - name: clippy
+        run: cargo clippy --workspace --all-targets ${{ matrix.skip-crates && format('--exclude {0}', matrix.skip-crates) || '' }} -- -D warnings
+      - name: test
+        run: cargo test --workspace ${{ matrix.skip-crates && format('--exclude {0}', matrix.skip-crates) || '' }}
+
+  supply-chain:
+    name: cargo-audit and cargo-deny
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # `cargo install` below compiles cargo-audit and cargo-deny, so it needs a
+      # toolchain that meets their MSRVs, whatever the runner ships.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install audit and deny
+        # Pinned so a new release cannot change the gate mid-pull-request.
+        # Versions checked against crates.io on 2026-11-22.
+        run: cargo install cargo-audit --version 0.23.0 --locked && cargo install cargo-deny --version 0.22.0 --locked
+      - name: cargo audit (RustSec advisories against Cargo.lock)
+        run: cargo audit --deny warnings
+      - name: cargo deny (licences, bans, sources, advisories)
+        run: cargo deny --all-features check

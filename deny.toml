@@ -1,0 +1,60 @@
+# cargo-deny policy, checked against deny.toml conventions of cargo-deny 0.22.0
+# (the version CI pins). Keep it in step with Cargo.toml: every licence allowed
+# here must be one this project may distribute under (the workspace itself is
+# MIT OR Apache-2.0).
+#
+# Run: cargo deny --all-features check
+
+[graph]
+# Evaluate the whole feature graph, so a crate behind a feature cannot slip in
+# unchecked. Also pass --all-features on the command line (see the CI workflow).
+all-features = true
+
+[advisories]
+# RustSec advisories. No ignores: if one is ever needed, add it with a reason.
+ignore = []
+
+[licenses]
+# Allow-list, not "allow everything except". Add an entry only after reading the
+# crate's licence text.
+confidence-threshold = 0.93
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+]
+
+[[licenses.clarify]]
+# webpki-root-certs (through ureq/rustls) ships the Mozilla CA bundle under
+# CDLA-Permissive-2.0, which the allow-list above names. license-files is left
+# empty on purpose: cargo-deny then reports the real file hash and this file
+# never carries a hash nobody verified.
+name = "webpki-root-certs"
+expression = "CDLA-Permissive-2.0"
+license-files = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+    # No C crypto stacks in the trust path (project rule).
+    { crate = "openssl-sys", reason = "use rustls; OpenSSL needs system headers and breaks static Linux builds" },
+    # No native-tls: it silently selects OpenSSL/SChannel and bypasses the
+    # rustls configuration the rest of the project relies on.
+    { crate = "native-tls", reason = "use rustls everywhere" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

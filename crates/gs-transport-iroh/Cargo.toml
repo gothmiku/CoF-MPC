@@ -1,0 +1,25 @@
+[package]
+name = "gs-transport-iroh"
+description = "Authenticated iroh QUIC transport with relay-first connect and tunnel-layer fragmentation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+gs-core = { path = "../gs-core" }
+iroh.workspace = true
+iroh-tickets.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+clap.workspace = true
+iroh = { workspace = true, features = ["test-utils"] }
+
+[lints]
+workspace = true

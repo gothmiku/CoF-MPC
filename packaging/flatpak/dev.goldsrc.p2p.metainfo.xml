@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.goldsrc.p2p</id>
+  <name>GoldSrc P2P</name>
+  <summary>One-click Cry of Fear co-op over the internet</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <description>
+    <p>
+      GoldSrc P2P lets friends play Cry of Fear co-op without a VPN, without
+      port forwarding and without administrator rights. It carries the game's
+      UDP traffic through an authenticated, encrypted tunnel between the two
+      machines, so the game still believes it is talking to a server on
+      localhost.
+    </p>
+    <p>
+      Hosting shares a short code or a ticket; joining is pasting it in. The
+      launcher needs no open inbound port: when a direct path is impossible the
+      traffic falls back to a relay without interrupting play.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.goldsrc.p2p.desktop</launchable>
+  <url type="homepage">https://github.com/OWNER/cof-mp</url>
+  <url type="bugtracker">https://github.com/OWNER/cof-mp/issues</url>
+  <categories>
+    <category>Network</category>
+    <category>Game</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-22">
+      <description>
+        <p>First packaging release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

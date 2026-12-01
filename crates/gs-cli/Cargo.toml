@@ -1,0 +1,31 @@
+[package]
+name = "gs-cli"
+description = "The `gs` command-line shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gs"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+gs-core = { path = "../gs-core" }
+gs-portmap = { path = "../gs-portmap" }
+gs-proxy = { path = "../gs-proxy" }
+gs-transport-udp = { path = "../gs-transport-udp" }
+gs-transport-iroh = { path = "../gs-transport-iroh" }
+gs-signal-server = { path = "../gs-signal-server" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+gs-testkit = { path = "../gs-testkit" }
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+# Keep the repository consistent regardless of the machine it is cloned on.
+
+# lab/*.sh run under bash; a CRLF checkout makes them fail with a confusing
+# error, so these are always LF.
+*.sh text eol=lf
+
+# Binary files git should never try to diff or convert.
+*.pcapng binary
+*.png binary
+*.ico binary
+*.icns binary
+
+# Normalise everything else on commit, storing LF and checking out per OS.
+* text=auto

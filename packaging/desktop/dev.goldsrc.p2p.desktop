@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=GoldSrc P2P
+GenericName=GoldSrc co-op launcher
+Comment=Play Cry of Fear co-op over the internet without port forwarding
+Exec=goldsrc-p2p
+Icon=dev.goldsrc.p2p
+Terminal=false
+Categories=Network;Game;
+Keywords=coldsrc;cry of fear;coop;gold;
+# Must match the Tauri window label/id so the task bar groups the window with
+# the launcher instead of showing a second, unnamed entry.
+StartupWMClass=goldsrc-p2p

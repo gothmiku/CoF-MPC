@@ -1,0 +1,21 @@
+[package]
+name = "gs-testkit"
+description = "Fake GoldSrc server and traffic generator for loopback-only tests and benchmarks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+gs-core = { path = "../gs-core" }
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+gs-proxy = { path = "../gs-proxy" }
+gs-transport-udp = { path = "../gs-transport-udp" }
+
+[lints]
+workspace = true

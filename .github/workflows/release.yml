@@ -1,0 +1,70 @@
+name: release
+
+# Native builds per OS, signed installers, and the signed update manifest.
+#
+# Secrets (all optional; a run without them produces unsigned artifacts that the
+# automatic updater will refuse, which is the intended safe failure):
+#   TAURI_SIGNING_PRIVATE_KEY          minisign private key for update manifests
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD its password (empty string if none)
+#   WINDOWS_CERTIFICATE                base64 PFX for Authenticode signing
+#   WINDOWS_CERTIFICATE_PASSWORD       PFX password
+#
+# There is no MSI on purpose: WiX MSI is per-machine and needs elevation, which
+# the project forbids. See docs/PACKAGING.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Publish a draft release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: ""
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Linux build dependencies
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev pkg-config libssl-dev rpm
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "GoldSrc P2P ${{ github.ref_name }}"
+          releaseDraft: ${{ github.event.inputs.draft || 'false' }}
+          prerelease: false
+          # `createUpdaterArtifacts` is off in tauri.conf.json so development
+          # builds stay unsigned; it is switched on here for release artifacts
+          # only, which is what produces the .sig files and latest.json.
+          args: ${{ matrix.args }} -- --config crates/gs-app/tauri.release.conf.json

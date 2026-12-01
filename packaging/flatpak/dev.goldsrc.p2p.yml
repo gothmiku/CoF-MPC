@@ -1,0 +1,56 @@
+app-id: dev.goldsrc.p2p
+runtime: org.gnome.Platform
+runtime-version: "48"
+sdk: org.gnome.Sdk
+# Rust is not in the GNOME SDK, so the freedesktop rust-stable extension builds
+# the crates; Node comes from the nodejs extension because build.rs runs Vite.
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node24
+command: goldsrc-p2p
+
+finish-args:
+  # The launcher needs outbound UDP/TCP (iroh relay, game server on loopback).
+  # It binds nothing outside 127.0.0.1, so no port forwarding or sockets are
+  # requested here.
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Tray icon support: without this the tray is simply absent, and the app falls
+  # back to the window (see docs/LINUX.md).
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # The in-app updater cannot replace files inside the sandbox, and the app
+  # detects Flatpak and directs the user to `flatpak update` instead. No
+  # --filesystem=host hole is needed anywhere.
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin
+  env:
+    CARGO_HOME: /run/build/goldsrc-p2p/cargo
+    GS_SKIP_UI_BUILD: "0"
+
+modules:
+  - name: goldsrc-p2p
+    buildsystem: simple
+    build-commands:
+      # The UI bundle is built by the crate's build script; make the npm cache
+      # writable for the sandbox build.
+      - npm --prefix crates/gs-app/ui ci --no-audit --no-fund
+      - cargo build --release --locked -p gs-app
+      - install -Dm755 target/release/goldsrc-p2p /app/bin/goldsrc-p2p
+      - install -Dm644 packaging/desktop/dev.goldsrc.p2p.desktop
+        /app/share/applications/dev.goldsrc.p2p.desktop
+      - install -Dm644 crates/gs-app/icons/32x32.png
+        /app/share/icons/hicolor/32x32/apps/dev.goldsrc.p2p.png
+      - install -Dm644 crates/gs-app/icons/128x128.png
+        /app/share/icons/hicolor/128x128/apps/dev.goldsrc.p2p.png
+      - install -Dm644 crates/gs-app/icons/128x128@2x.png
+        /app/share/icons/hicolor/256x256/apps/dev.goldsrc.p2p.png
+      - install -Dm644 crates/gs-app/icons/icon.png
+        /app/share/icons/hicolor/512x512/apps/dev.goldsrc.p2p.png
+      - install -Dm644 packaging/flatpak/dev.goldsrc.p2p.metainfo.xml
+        /app/share/metainfo/dev.goldsrc.p2p.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..
